@@ -2,7 +2,8 @@
 Note: 
 
 - No object lifetime management. So User have to control 
-  when to deinit handle safely.
+  when to deinit handle safely. 
+  ie No thread may be blocked inside ion_event_wait() when ion_event_deinit() is called.
 
 - Designed as event state handler, it used to thread synchronisation 
   by using pthread condition variable.
@@ -44,6 +45,7 @@ TODO:
 #include <stdlib.h>
 #include <pthread.h>
 #include <time.h>
+#include <errno.h>
 
 #include "ion_types.h"
 #include "ion_os_event.h"
@@ -109,7 +111,6 @@ ion_err_t ion_event_init(ion_event_handle *event)
       break;
     }
     mtx_initialised =1;
-  
 
     /* always  returns zero as per linux man page */
     pthread_condattr_init(&handle->cond_attr);
@@ -141,21 +142,25 @@ ion_err_t ion_event_init(ion_event_handle *event)
   }
   while(0);
 
-  if(ret == ion_event_err_operation)
+  if(ret != ion_err_none)
   {
-    if( mtx_initialised ==1 )
+    if(handle)
     {
-      pthread_mutex_destroy(&handle->mtx);
-    }
+      if(mtx_initialised)
+      {
+        pthread_mutex_destroy(&handle->mtx);
+      }
 
-    if(cond_initialised == 1)
-    {
-      pthread_cond_destroy(&handle->cond);
-    }
+      if(cond_initialised)
+      {
+        pthread_cond_destroy(&handle->cond);
+      }
 
-    if(cond_attr_initialised == 1)
-    {
-      pthread_condattr_destroy(&handle->cond_attr);
+      if(cond_attr_initialised)
+      {
+        pthread_condattr_destroy(&handle->cond_attr);
+      }
+      free(handle);
     }
   }
   return ret;
@@ -200,7 +205,7 @@ ion_err_t ion_event_set(ion_event_handle event, int value)
       break;
     }
 
-    plat_err = Pthread_mutex_unlock(&handle->mtx);
+    plat_err = pthread_mutex_unlock(&handle->mtx);
     if(plat_err != 0)
     {
       ret = ion_event_err_operation;
@@ -308,10 +313,17 @@ ion_err_t ion_event_timedwait(ion_event_handle event, int value, long timeout_ms
       plat_err = pthread_cond_timedwait(&handle->cond, &handle->mtx, &ts);
       if(plat_err != 0)
       {
-        ret = ion_event_err_timeout;
+        if(plat_err == ETIMEDOUT)
+        {
+          ret = ion_event_err_timeout;
+          break;
+        }
+        ret = ion_event_err_operation;
         break;
       }
     }
+
+    handle->evt_value = _ION_EVT_CLEAR_VAL;
 
     plat_err = pthread_mutex_unlock(&handle->mtx);
     if(plat_err != 0)
@@ -320,9 +332,6 @@ ion_err_t ion_event_timedwait(ion_event_handle event, int value, long timeout_ms
       break;
     }
     mutexlocked = 0;
-
-    handle->evt_value = _ION_EVT_CLEAR_VAL;
-
     ret = ion_err_none;
   }
   while(0);
@@ -413,13 +422,10 @@ ion_err_t ion_event_deinit(ion_event_handle *event)
     mutexlocked = 1;
 
     handle->evt_value = _ION_EVT_CLEAR_VAL;
+    pthread_condattr_destroy(&handle->cond_attr);
+    pthread_cond_destroy(&handle->cond);
+    pthread_mutex_unlock(&handle->mtx);
 
-    plat_err = pthread_mutex_unlock(&handle->mtx);
-    if(plat_err != 0)
-    {
-      ret = ion_event_err_operation;
-      break;
-    }
     mutexlocked = 0;
 
     handle->magic =0;

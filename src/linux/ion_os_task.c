@@ -203,7 +203,7 @@ ion_err_t ion_task_init(ion_task_handle *task, char *task_name, unsigned int sta
   /* Clean up resources on err cases */
   if( ret != ion_err_none )
   {
-    if( handle)
+    if(handle)
     {
       if(pthread_attr_initialised)
       {
@@ -443,7 +443,7 @@ ion_err_t ion_task_deinit(ion_task_handle *task)
       if(handle->magic != _ION_TSK_MAGIC_KEY)
       {
         ret = ion_err_invalid_hnd;
-        break;        
+        break;
       }
       if(_enter_critical_taskH(handle->tsk_mtx))
       {
