@@ -26,8 +26,11 @@ typedef enum
   ion_task_err_task_max           = -26,
 
   /* Event Module Error codes */
-  ion_event_err_operation        = 31,
-  ion_event_err_timeout          = 32
+  ion_event_err_operation        = -31,
+  ion_event_err_timeout          = -32,
+
+  /* Timer[sync] Module Error codes */
+  ion_timer_err_expired         = -41,
 }ion_err_codes;
 
 typedef enum
