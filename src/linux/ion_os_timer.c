@@ -5,7 +5,7 @@
 #include "ion_types.h"
 #include "ion_os_timer.h"
 
-#define _ION_TMR_MAGIC_KEY 0x544D5261 /* TMRs , Timer sync*/
+#define _ION_TMR_MAGIC_KEY 0x544D5273 /* TMRs , Timer sync*/
 
 typedef struct
 {
